@@ -72,6 +72,34 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 details summary{cursor:pointer;font-weight:700}
 details p,details li{font-size:14px;color:var(--soft)}
 input[type=file]{display:none}
+.modes{display:flex;gap:6px;max-width:640px;margin:12px auto 0;padding:0 16px}
+.modes button{flex:1;min-height:44px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;font:800 15px Montserrat,Arial,sans-serif;cursor:pointer}
+.modes button[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff}
+.addrow{display:flex;gap:8px;margin-top:10px}
+#mq{flex:1;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:700 22px Montserrat,Arial,sans-serif;padding:10px 12px;resize:none;height:56px;outline:none}
+#mq:focus-visible{outline:3px solid var(--sky);outline-offset:1px}
+.addrow .sec{min-width:96px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chip{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:4px 4px 4px 12px;font-weight:800;font-size:15px;border:2px solid var(--line);background:var(--card)}
+.chip.ok{border-color:var(--ok)}.chip.no{border-color:var(--bad);color:var(--bad)}.chip.ya{border-color:var(--line);color:var(--soft)}
+.chip button{border:0;background:var(--grey);color:var(--ink);border-radius:999px;width:30px;height:30px;font-size:16px;cursor:pointer}
+.vhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.bar{height:10px;border-radius:999px;background:var(--grey);overflow:hidden;margin:10px 0 4px}
+.bar i{display:block;height:100%;background:var(--ok)}
+.vrow{display:grid;grid-template-columns:78px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.vrow:last-child{border-bottom:0}
+.vloc{background:var(--navy);color:#fff;border-radius:12px;text-align:center;padding:8px 4px;font-weight:800;font-size:22px;line-height:1.1;overflow-wrap:anywhere}
+.vloc small{display:block;font-size:10px;color:#CFE0F3;font-weight:700}
+.vmain b{display:block;font-size:19px}
+.vmain span{display:block;color:var(--soft);font-size:13px}
+.vmain .pill{margin-top:4px;font-size:11px}
+.vrow.done .vloc{background:var(--grey);color:var(--soft)}
+.vrow.done .vloc small{color:var(--soft)}
+.vrow.done b{text-decoration:line-through;color:var(--soft)}
+.vbtn{min-height:48px;border:0;border-radius:12px;background:var(--sky);color:#fff;font:800 15px Montserrat,Arial,sans-serif;padding:0 14px;cursor:pointer}
+.vrow.done .vbtn{background:var(--grey);color:var(--soft)}
+body.many header{padding-bottom:22px}
+.ver{text-align:center;color:var(--soft);font-size:12px;margin:0}
 @media(prefers-reduced-motion:reduce){#msg{transition:none}}
 </style>
 </head>
@@ -94,9 +122,28 @@ input[type=file]{display:none}
   </form>
 </div>
 
+<div class="modes" role="group" aria-label="Tipo de búsqueda">
+  <button type="button" id="mOne" aria-pressed="true">Una OT</button>
+  <button type="button" id="mMany" aria-pressed="false">Varias OT (voucher)</button>
+</div>
+
 <main>
   <p class="info" id="status">Cargando…</p>
   <section id="out" aria-live="polite"></section>
+
+  <section class="card" id="multi" hidden>
+    <h2>Búsqueda múltiple</h2>
+    <p class="info">Ingresa las OT de las personas que esperan, una por una, o pega varias juntas. Luego genera el voucher para buscar en los casilleros.</p>
+    <form class="addrow" id="mf" autocomplete="off">
+      <textarea id="mq" inputmode="numeric" enterkeyhint="enter" rows="1" placeholder="N° de OT" aria-label="Agregar OT"></textarea>
+      <button class="sec" type="submit">Agregar</button>
+    </form>
+    <div class="chips" id="chips"></div>
+    <button class="main" id="mkV" type="button" disabled>Generar voucher</button>
+    <div class="btns" style="margin-top:10px"><button class="sec danger" id="mClr" type="button">Vaciar OT ingresadas</button></div>
+  </section>
+
+  <section class="card" id="voucher" hidden aria-live="polite"></section>
 
   <section class="card ent" id="entBox">
     <h2>Entregas de este turno (<span id="entN">0</span>)</h2>
@@ -128,6 +175,7 @@ input[type=file]{display:none}
       <p>Los datos quedan guardados solo en este teléfono. No se suben a internet. El RUT del archivo no se lee.</p>
     </details>
   </section>
+  <p class="ver">Versión 3 · búsqueda múltiple · 17-12-2026</p>
 </main>
 
 <div id="msg" role="status"></div>
@@ -141,12 +189,12 @@ input[type=file]{display:none}
 
 <script>
 {
-const K_DATA='lgc-ot-datos-v1',K_ENT='lgc-ot-entregas-v1';
+const K_DATA='lgc-ot-datos-v1',K_ENT='lgc-ot-entregas-v1',K_PEND='lgc-ot-pendientes-v1',K_VOU='lgc-ot-voucher-v1',K_MODE='lgc-ot-modo-v1';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>String(s??'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9]/g,'');
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
-let data=store.get(K_DATA),ent=store.get(K_ENT)||[];
+let data=store.get(K_DATA),ent=store.get(K_ENT)||[],pend=store.get(K_PEND)||[],vou=store.get(K_VOU),mode=store.get(K_MODE)||'one';
 
 const SAMPLE=[
 ['900213','María Fernanda Rojas Díaz','EMIN','A2','A TIEMPO','10-12-2026','7'],
@@ -213,8 +261,82 @@ function search(){
 
 function drawEnt(){
   $('entN').textContent=ent.length;
+  if(typeof drawVoucher==='function'){drawVoucher();drawChips()}
   $('entList').innerHTML=ent.length?[...ent].reverse().map(e=>`<li><b>OT ${esc(e.ot)}</b><span>${esc(e.nombre||'')} · ${hhmm(e.at)}</span></li>`).join(''):'<li><span>Todavía no hay entregas marcadas.</span></li>';
 }
+
+const find=ot=>data?.rows?.find(x=>norm(x.ot)===norm(ot));
+const byLoc=(a,b)=>{const ua=a.r?.ubic||'',ub=b.r?.ubic||'';if(!ua!==!ub)return ua?-1:1;return ua.localeCompare(ub,'es',{numeric:true,sensitivity:'base'})||String(a.ot).localeCompare(String(b.ot),'es',{numeric:true})};
+
+function setMode(m){mode=m;store.set(K_MODE,m);
+  $('mOne').setAttribute('aria-pressed',m==='one');$('mMany').setAttribute('aria-pressed',m==='many');
+  document.body.classList.toggle('many',m==='many');$('f').parentElement.hidden=m!=='one';$('out').hidden=m!=='one';$('multi').hidden=m!=='many';drawVoucher();drawChips();}
+
+function addOts(text){
+  const parts=String(text).split(/[^0-9A-Za-z]+/).map(x=>x.trim()).filter(Boolean);
+  let n=0;for(const p of parts){if(!pend.some(x=>norm(x)===norm(p))){pend.push(p);n++}}
+  store.set(K_PEND,pend);drawChips();return n;}
+
+function drawChips(){
+  const c=$('chips');
+  c.innerHTML=pend.map(o=>{const r=find(o);const cl=!r?'no':delivered(o)?'ya':'ok';
+    const t=!r?'no está en el inventario':delivered(o)?'ya entregada':'encontrada';
+    return `<span class="chip ${cl}" title="${t}">${esc(o)}<button type="button" data-rm="${esc(o)}" aria-label="Quitar OT ${esc(o)} (${t})">×</button></span>`}).join('');
+  const b=$('mkV');b.disabled=!pend.length;b.textContent=pend.length?`Generar voucher (${pend.length} OT)`:'Generar voucher';
+}
+
+function drawVoucher(){
+  const v=$('voucher');
+  if(mode!=='many'||!vou||!vou.ots?.length){v.hidden=true;v.innerHTML='';return}
+  if(!data?.rows?.length){v.hidden=false;v.innerHTML='<p class="info">Carga el Excel de INVENTARIO para ver el voucher.</p>';return}
+  const items=vou.ots.map(ot=>({ot,r:find(ot)}));
+  const ok=items.filter(i=>i.r).sort(byLoc),no=items.filter(i=>!i.r);
+  const hechas=ok.filter(i=>delivered(i.r.ot)).length;
+  const pct=ok.length?Math.round(hechas*100/ok.length):0;
+  v.hidden=false;
+  v.innerHTML=`<div class="vhead"><h2 style="margin:0">Voucher · ${ok.length} OT</h2><span class="info">Creado ${hhmm(vou.at)}</span></div>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${ok.length}" aria-valuenow="${hechas}"><i style="width:${pct}%"></i></div>
+    <p class="info"><b>${hechas} de ${ok.length}</b> entregadas · ordenado por ubicación</p>
+    ${hechas===ok.length&&ok.length?'<div class="note done">Voucher completo. Recuerda digitar estas OT en BUSQUEDA.</div>':''}
+    <div>${ok.map(({ot,r})=>{const d=delivered(r.ot);
+      return `<div class="vrow${d?' done':''}"><div class="vloc"><small>UBIC.</small>${esc(r.ubic||'—')}</div>
+        <div class="vmain"><b>OT ${esc(r.ot)}</b><span>${esc(r.nombre||'Sin nombre')}</span><span>${esc(r.empresa||'')}</span>${pill(r.estado)}</div>
+        ${d?`<button class="vbtn" type="button" data-undo="${esc(r.ot)}" aria-label="Deshacer entrega OT ${esc(r.ot)}">Deshacer</button>`
+           :`<button class="vbtn" type="button" data-vent="${esc(r.ot)}" aria-label="Entregar OT ${esc(r.ot)}">Entregar</button>`}</div>`}).join('')}</div>
+    ${no.length?`<div class="note" style="background:var(--badbg)">No están en el inventario cargado: <b>${no.map(i=>esc(i.ot)).join(', ')}</b>. Revisa el número o carga el Excel más reciente.</div>`:''}
+    <div class="btns" style="margin-top:12px"><button class="sec" id="vCopy" type="button">Copiar voucher</button><button class="sec danger" id="vClose" type="button">Cerrar voucher</button></div>`;
+}
+
+function markOt(ot){const r=find(ot);if(!r||delivered(r.ot))return;ent.push({ot:r.ot,nombre:r.nombre,at:Date.now()});store.set(K_ENT,ent);drawEnt();toast(`OT ${r.ot} entregada. Digítala en BUSQUEDA.`)}
+function undoOt(ot){ent=ent.filter(x=>norm(x.ot)!==norm(ot));store.set(K_ENT,ent);drawEnt();toast(`OT ${ot} vuelve a quedar en Ropería.`)}
+
+$('mOne').addEventListener('click',()=>setMode('one'));
+$('mMany').addEventListener('click',()=>{setMode('many');if(!vou)$('mq').focus()});
+$('mf').addEventListener('submit',e=>{e.preventDefault();const t=$('mq').value;if(!t.trim())return;const n=addOts(t);$('mq').value='';$('mq').focus();if(!n)toast('Esa OT ya está en la lista.')});
+$('mq').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('mf').requestSubmit?$('mf').requestSubmit():$('mf').dispatchEvent(new Event('submit',{cancelable:true}))}});
+$('mq').addEventListener('paste',e=>{const t=(e.clipboardData||window.clipboardData)?.getData('text');if(t&&/[^0-9A-Za-z]/.test(t.trim())){e.preventDefault();const n=addOts(t);toast(`${n} OT agregadas.`)}});
+$('chips').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;pend=pend.filter(x=>norm(x)!==norm(b.dataset.rm));store.set(K_PEND,pend);drawChips()});
+$('mClr').addEventListener('click',()=>{pend=[];store.del(K_PEND);drawChips()});
+$('mkV').addEventListener('click',async()=>{
+  if(!pend.length)return;
+  if(!data?.rows?.length){toast('Primero carga el Excel de INVENTARIO.');return}
+  if(vou&&vou.ots.some(o=>{const r=find(o);return r&&!delivered(r.ot)})&&!(await ask('El voucher actual tiene OT sin entregar. ¿Reemplazarlo por el nuevo?')))return;
+  vou={ots:[...pend],at:Date.now()};store.set(K_VOU,vou);pend=[];store.del(K_PEND);drawChips();drawVoucher();
+  $('voucher').scrollIntoView({behavior:'smooth',block:'start'});
+});
+$('voucher').addEventListener('click',async e=>{
+  const a=e.target.closest('[data-vent]');if(a){markOt(a.dataset.vent);return}
+  const u=e.target.closest('[data-undo]');if(u){undoOt(u.dataset.undo);return}
+  if(e.target.closest('#vCopy')){
+    const items=vou.ots.map(ot=>({ot,r:find(ot)})).filter(i=>i.r).sort(byLoc);
+    const txt='Voucher '+hhmm(vou.at)+'\n'+items.map(i=>`${i.r.ubic||'—'}  ·  OT ${i.r.ot}${delivered(i.r.ot)?'  (entregada)':''}`).join('\n');
+    try{await navigator.clipboard.writeText(txt);toast('Voucher copiado (solo ubicación y OT).')}catch(err){toast('No se pudo copiar.')}
+    return}
+  if(e.target.closest('#vClose')){
+    const falta=vou.ots.some(o=>{const r=find(o);return r&&!delivered(r.ot)});
+    if(falta&&!(await ask('Quedan OT sin entregar en este voucher. ¿Cerrarlo de todas formas?')))return;
+    vou=null;store.del(K_VOU);drawVoucher();}
+});
 
 $('f').addEventListener('submit',e=>{e.preventDefault();$('q').blur();search()});
 $('q').addEventListener('input',()=>{clearTimeout(search.t);search.t=setTimeout(search,150)});
@@ -231,8 +353,8 @@ $('copy').addEventListener('click',async()=>{
   try{await navigator.clipboard.writeText(ent.map(e=>e.ot).join('\n'));toast('Lista de OT copiada.')}catch(e){toast('No se pudo copiar. Anota las OT de la lista.')}
 });
 $('clearEnt').addEventListener('click',async()=>{if(!ent.length)return;if(await ask('¿Vaciar la lista de entregas? Hazlo solo cuando ya estén digitadas en BUSQUEDA.')){ent=[];store.del(K_ENT);drawEnt();search()}});
-$('wipe').addEventListener('click',async()=>{if(await ask('¿Borrar el inventario y las entregas guardadas en este teléfono?')){data=null;ent=[];store.del(K_DATA);store.del(K_ENT);showInfo();drawEnt();search()}});
-$('demo').addEventListener('click',()=>{data={rows:SAMPLE,file:'ejemplo',sample:true,at:Date.now()};store.set(K_DATA,data);showInfo();$('q').value='900213';search();toast('Ejemplo cargado. Prueba con 900213 o 900302.')});
+$('wipe').addEventListener('click',async()=>{if(await ask('¿Borrar el inventario, las entregas y el voucher guardados en este teléfono?')){data=null;ent=[];pend=[];vou=null;[K_DATA,K_ENT,K_PEND,K_VOU].forEach(store.del);showInfo();drawEnt();search()}});
+$('demo').addEventListener('click',()=>{data={rows:SAMPLE,file:'ejemplo',sample:true,at:Date.now()};store.set(K_DATA,data);showInfo();$('q').value='900213';search();drawVoucher();drawChips();toast('Ejemplo cargado. Prueba con 900213 o 900302.')});
 $('load').addEventListener('click',()=>$('file').click());
 
 let xlsxReady=null;
@@ -273,12 +395,16 @@ $('file').addEventListener('change',async e=>{
     data={rows,file:f.name+' · hoja '+used,sample:false,at:Date.now()};
     if(!store.set(K_DATA,data))toast('El teléfono no permitió guardar. Los datos durarán solo mientras la página esté abierta.');
     else toast(`Listo: ${rows.length} cargos cargados.`);
-    showInfo();search();
+    showInfo();search();drawVoucher();drawChips();
   }catch(err){showInfo();toast(err.message==='lib'?'No se pudo abrir el lector de Excel. Abre la app una vez con señal.':'No se pudo leer el archivo.')}
 });
 
-showInfo();drawEnt();search();
-if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+showInfo();drawEnt();search();setMode(mode==='many'?'many':'one');
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(reg=>{
+  reg.update().catch(()=>{});
+  const habia=!!navigator.serviceWorker.controller;let recargado=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!habia||recargado)return;recargado=true;location.reload()});
+}).catch(()=>{}));
 }
 </script>
 </body>

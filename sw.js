@@ -1,6 +1,6 @@
 // Guarda la app en el teléfono para abrirla sin señal.
 // Al cambiar cualquier archivo, sube el número de VERSION.
-const VERSION = 'busqueda-ot-v2';
+const VERSION = 'busqueda-ot-v3';
 const ARCHIVOS = [
   './', './index.html', './manifest.webmanifest', './xlsx.full.min.js',
   './icons/logo.png', './icons/icon-192.png', './icons/icon-512.png',
